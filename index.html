@@ -328,10 +328,16 @@
       const res = await fetch(ENDPOINT, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
         body: JSON.stringify({ code, submitId:S.submitId, reporter, project:S.project, fuNo:S.fuNo, task:S.task, date:S.date,
           note:S.note, reqName:S.reqName, reqSign:S.reqSign, reqDate:S.reqDate, rows, pdf }) });
-      const j = await res.json();
+      const raw = await res.text();
+      let j;
+      try { j = JSON.parse(raw); }
+      catch (_) {
+        const snip = raw.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+        msg(`Máy chủ Google trả về trang lỗi (HTTP ${res.status}): ${snip || "trống"}`, "err"); btn.disabled = false; return;
+      }
       if (j.ok) { msg(`Đã gửi ${j.count} dòng lúc ${new Date().toLocaleTimeString()}. Gửi lại sẽ cập nhật, không bị trùng.`, "ok"); }
       else { msg("Không gửi được: " + (j.error || "lỗi không rõ"), "err"); }
-    } catch (e) { msg("Không gửi được (kiểm tra mạng). Dữ liệu vẫn còn trên máy, thử lại sau.", "err"); }
+    } catch (e) { msg(`Không gửi được (${e && e.message ? e.message : "lỗi mạng"}). Kiểm tra mạng rồi thử lại, dữ liệu vẫn còn trên máy.`, "err"); }
     btn.disabled = false;
   };
 
