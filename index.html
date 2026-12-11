@@ -52,7 +52,10 @@
   td.no { text-align:center; width:34px; font-size:12px; }
   td input, td textarea, .meta input, .foot input, .foot textarea { width:100%; border:0; outline:0; background:transparent;
     font:inherit; font-size:13px; padding:5px 6px; color:var(--ink); }
+  td { vertical-align:middle; }
+  td input, td textarea { text-align:center; }
   td textarea { resize:none; height:46px; display:block; }
+  @supports (field-sizing: content) { td textarea { field-sizing:content; height:auto; max-height:46px; min-height:0; } }   /* trình duyệt mới: ô tự co theo chữ, căn giữa dọc nhờ vertical-align */
   td input:focus, td textarea:focus, .meta input:focus, .foot input:focus, .foot textarea:focus { background:#fff7cc; }
   tr.row { height:46px; }
   .foot { border:1px solid var(--line); border-top:0; margin-top:-1px; font-size:13px; }
@@ -64,6 +67,41 @@
   .foot .req > div:nth-last-child(-n+2) { border-bottom:0; }
   .pageno { text-align:right; font:11px system-ui,sans-serif; color:#777; margin-top:4px; }
 
+  @media (max-width: 760px) {
+    .toolbar { position:static; padding:8px 10px; gap:6px; }
+    .toolbar button, .toolbar label.btn { font-size:13px; padding:8px 10px; }
+    .toolbar .status { margin-left:0; flex-basis:100%; }
+    .send input { flex:1 1 100%; max-width:none; font-size:16px; padding:10px; }
+    .send button { flex:1 1 40%; padding:11px 10px; }
+    .pages { padding:8px; gap:10px; }
+    .sheet { padding:6px; overflow-x:visible; }
+    .sheet-inner { min-width:0; }
+    .title { gap:8px; padding:5px 8px; } .logo { font-size:20px; }
+    .title h1 { font-size:14px; } .title h1 small { font-size:12px; }
+    .meta { grid-template-columns:84px 1fr; }
+    .meta > div:nth-last-child(-n+4) { border-bottom:1px solid #999; } .meta > div:last-child { border-bottom:0; }
+    .meta input, .meta select { font-size:16px; padding:8px 4px; }
+    table, tbody { display:block; } thead { display:none; }
+    tr.row { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); margin:8px 0 0; height:auto; }
+    td { display:block; position:relative; border:0; border-bottom:1px solid #bbb; padding-top:13px; }
+    td::before { content:attr(data-label); position:absolute; top:2px; left:8px; font-size:10px; font-weight:bold; color:#5b6672; font-family:system-ui,sans-serif; }
+    td.no { grid-column:1/-1; width:auto; text-align:left; background:#eef2f7; padding:3px 8px; font-weight:bold; }
+    td.no::before { content:"Dòng "; position:static; margin-right:3px; font-size:12px; }
+    td.c-drawing, td.c-spool, td.c-remark { grid-column:1/-1; }
+    td.c-joint { border-right:1px solid #bbb; }
+    td.c-remark { border-bottom:0; }
+    td input, td textarea { font-size:16px; padding:6px 8px; }
+    td textarea { height:44px !important; max-height:none !important; padding-top:12px !important; padding-bottom:2px; }
+    .foot .req { grid-template-columns:90px 1fr; }
+    .foot input, .foot textarea { font-size:16px; }
+    #pick { left:0 !important; right:0; top:auto !important; width:100%; border-radius:14px 14px 0 0; box-shadow:0 -6px 24px rgba(0,0,0,.3); font-size:15px; }
+    #pick .hd { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#f3f6fa; border-bottom:1px solid #c7cfd8; font-weight:bold; }
+    #pick .hd button { font:inherit; padding:6px 14px; border:1px solid #1f5fa8; background:#fff; color:#1f5fa8; border-radius:6px; }
+    #pick .it { padding:13px 12px; }
+    #pick .it input[type=checkbox] { width:22px; height:22px; flex:none; }
+    #pick .foot2 { padding:10px 12px; flex-wrap:wrap; } #pick .foot2 button { padding:10px 14px; }
+    body.picking .pages { padding-bottom:55vh; }
+  }
   @media print {
     @page { size: A4 landscape; margin: 6mm; }
     body { background:#fff; }
@@ -82,6 +120,7 @@
     th { padding:3px; }
     tr.row { height:9.6mm; }
     td textarea { height:9.2mm; padding:2px 4px; line-height:1.2; font-size:12px; overflow:hidden; }
+    @supports (field-sizing: content) { td textarea { height:auto; max-height:9.2mm; } }
     td input { padding:2px 4px; }
     .foot .note textarea { height:8mm; }
     .foot .req > div { padding:0 6px; min-height:5mm; }
@@ -159,8 +198,8 @@
     for (let p = 0; p < pages; p++) {
       let rows = "";
       for (let i = p*PER; i < (p+1)*PER; i++) {
-        rows += `<tr class="row"><td class="no">${i+1}</td>` + COLS().map(([k,,t]) =>
-          `<td>${t==="ta" ? `<textarea data-r="${i}" data-c="${k}">${esc(S.rows[i][k])}</textarea>`
+        rows += `<tr class="row"><td class="no">${i+1}</td>` + COLS().map(([k,h,t]) =>
+          `<td class="c-${k}" data-label="${h}">${t==="ta" ? `<textarea data-r="${i}" data-c="${k}">${esc(S.rows[i][k])}</textarea>`
                            : `<input data-r="${i}" data-c="${k}" value="${esc(S.rows[i][k])}"${k==="type" ? ' list="typeList"' : ""}>`}</td>`).join("") + `</tr>`;
       }
       html += `<section class="sheet"><div class="sheet-inner">
@@ -185,10 +224,22 @@
       </div></section>`;
     }
     document.getElementById("pages").innerHTML = html + `<datalist id="typeList"><option>FJ<option>FFJ<option>SJ<option>S</datalist>`;
+    if (typeof vcenterAll === "function") vcenterAll();
   }
 
+  const mob = () => window.matchMedia("(max-width: 760px)").matches;
+  const noFS = !(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"));
+  function vcenter(el) {   // trình duyệt chưa có field-sizing: tự đặt lề trên để chữ nằm giữa ô
+    if (!noFS || mob()) { el.style.paddingTop = ""; return; }
+    el.style.paddingTop = "0"; el.style.paddingBottom = "0";
+    const H = el.parentElement.clientHeight; el.style.height = "0"; const c = el.scrollHeight; el.style.height = "";
+    el.style.paddingTop = Math.max(0, (H - c) / 2) + "px";
+  }
+  const vcenterAll = () => { if (noFS) document.querySelectorAll("#pages textarea[data-r]").forEach(vcenter); };
+  window.addEventListener("resize", vcenterAll);
   document.getElementById("pages").addEventListener("input", e => {
     const el = e.target, k = el.dataset.k;
+    if (el.tagName === "TEXTAREA" && el.dataset.r !== undefined) vcenter(el);
     if (k === "task") { S.task = el.value; hidePick(); save(); render(); return; }
     if (k) { S[k] = el.value; document.querySelectorAll(`[data-k="${k}"]`).forEach(o => { if (o !== el) o.value = el.value; }); }
     else if (el.dataset.r !== undefined) { (S.rows[+el.dataset.r] ||= {})[el.dataset.c] = el.value; }
@@ -303,7 +354,7 @@
       const idx = p * PER + r, row = S.rows[idx] || {};
       g.beginPath(); g.moveTo(L, y + ROW_H); g.lineTo(R, y + ROW_H); g.stroke();
       cellText(g, idx + 1, xs[0], y, xs[1] - xs[0], ROW_H, { size: 20, align: "center" });
-      cols.forEach(([k], i) => cellText(g, row[k], xs[i + 1], y, xs[i + 2] - xs[i + 1], ROW_H, { size: 21, align: k === "joint" || k === "type" ? "center" : "left" }));
+      cols.forEach(([k], i) => cellText(g, row[k], xs[i + 1], y, xs[i + 2] - xs[i + 1], ROW_H, { size: 21, align: "center" }));
       y += ROW_H;
     }
     g.strokeRect(L, y - ROW_H * PER, W, ROW_H * PER);
@@ -409,14 +460,15 @@
       if (!r.ok) throw new Error(r.error || "lỗi không rõ");
       const payload = await ungzip(r.gz);
       setDb(payload, r.ver); await idbSet("db", { ver: r.ver, payload });
-    } catch (e) { dbMsg(DB ? "Không cập nhật được dữ liệu mới (" + (e.message || e) + "), đang dùng bản đã lưu." : "Không tải được dữ liệu tra cứu: " + (e.message || e), "err"); }
+    } catch (e) { if (DB) dbMsg(`Đang dùng dữ liệu đã lưu trên máy (PMS lúc ${DB.asof}), chưa kiểm tra được bản mới (${e.message || e}). Vẫn chọn Drawing / Spool / Joint bình thường.`);
+      else dbMsg("Không tải được dữ liệu tra cứu: " + (e.message || e), "err"); }
   }
   $("btnDb").onclick = () => loadDb(true);
   $("code").addEventListener("change", () => loadDb());
 
   const pick = document.createElement("div"); pick.id = "pick"; pick.hidden = true; document.body.appendChild(pick);
   let pickEl = null, chosen = new Set(), typed = false;   // typed: chỉ lọc danh sách khi người dùng đang gõ, không lọc theo giá trị cũ trong ô
-  const hidePick = () => { pick.hidden = true; pickEl = null; chosen = new Set(); };
+  const hidePick = () => { pick.hidden = true; pickEl = null; chosen = new Set(); document.body.classList.remove("picking"); };
   const lookCols = () => TASK_FORM[S.task] === "fl" || TASK_FORM[S.task] === "tg" ? ["drawing", "spool"] : ["drawing", "spool", "joint"];   // biểu mẫu Flange/Tag: chỉ tra Drawing + Spool, còn lại nhập tay
   const findDrawing = n => DB && n ? DB.list.find(d => d.n === n) : null;
   const tag = s => s ? `<span class="tag ${s}">${s === "fit" ? "đã fit" : s}</span>` : "";
@@ -459,6 +511,13 @@
         html += `<div class="foot2"><button id="pickFill">Điền ${chosen.size || ""} joint vào form</button><button class="sec" id="pickAll">Chọn hết</button><button class="sec" id="pickNone">Bỏ chọn</button></div>`;
       }
     }
+    if (mob()) {   // điện thoại: hiện như bảng trượt từ đáy màn hình, nằm trên bàn phím
+      const vv = window.visualViewport, vh = vv ? vv.height : window.innerHeight, off = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+      pick.innerHTML = `<div class="hd"><span>${c === "drawing" ? "Chọn Drawing No" : c === "spool" ? "Chọn Spool" : "Chọn Joint"}</span><button id="pickClose">Đóng</button></div>` + html;
+      pick.hidden = false; document.body.classList.add("picking");
+      pick.style.bottom = Math.max(0, off) + "px"; pick.style.maxHeight = Math.max(160, vh * 0.5) + "px";
+      return;
+    }
     pick.innerHTML = html; pick.hidden = false;
     const b = pickEl.getBoundingClientRect(), vh = window.innerHeight, below = vh - b.bottom - 10;
     pick.style.maxHeight = Math.max(160, Math.min(320, below > 200 ? below : b.top - 10)) + "px";
@@ -481,13 +540,15 @@
   }
   $("pages").addEventListener("focusin", e => {
     const el = e.target;
-    if (DB && el.dataset && el.dataset.r !== undefined && lookCols().includes(el.dataset.c)) { pickEl = el; chosen = new Set(); typed = false; renderPick(); }
+    if (DB && el.dataset && el.dataset.r !== undefined && lookCols().includes(el.dataset.c)) { pickEl = el; chosen = new Set(); typed = false; renderPick();
+      if (mob()) setTimeout(() => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 70, behavior: "smooth" }), 250); }
     else if (!pick.contains(el)) hidePick();
   });
   $("pages").addEventListener("input", e => { if (e.target === pickEl) { typed = true; renderPick(); } });
   pick.addEventListener("mousedown", e => { if (e.target.tagName !== "INPUT") e.preventDefault(); });   // giữ focus ở ô đang gõ
   pick.addEventListener("click", e => {
     const t = e.target, it = t.closest("[data-a]");
+    if (t.id === "pickClose") { const el = pickEl; hidePick(); if (el) el.blur(); return; }
     if (t.id === "pickFill") return fillJoints();
     if (t.id === "pickAll") { const jo = jointsOf(+pickEl.dataset.r); jo.list.slice(0, 120).forEach(i => chosen.add(i)); return renderPick(); }
     if (t.id === "pickNone") { chosen = new Set(); return renderPick(); }
@@ -502,6 +563,7 @@
   document.addEventListener("mousedown", e => { if (!pick.hidden && !pick.contains(e.target) && e.target !== pickEl) hidePick(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") hidePick(); });
   window.addEventListener("resize", () => { if (!pick.hidden) renderPick(); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", () => { if (!pick.hidden) renderPick(); });
 
   render();
   loadDb();
