@@ -79,6 +79,7 @@
   <button class="primary" id="btnPrint">In / Lưu PDF</button>
   <button id="btnAdd">+ Thêm trang (12 dòng)</button>
   <button id="btnDelPage">− Xóa trang cuối</button>
+  <button id="btnPdf">Tải PDF</button>
   <button id="btnCsv">Xuất Excel (CSV)</button>
   <button id="btnSave">Lưu file (.json)</button>
   <label class="btn">Mở file<input type="file" id="fileOpen" accept=".json" hidden></label>
@@ -208,7 +209,105 @@
     download(`FitUp_${stamp()}.csv`, "﻿" + lines.join("\r\n"), "text/csv;charset=utf-8");
   };
 
-  // ---- Gửi báo cáo lên Google Sheet ----
+  // ---- Tạo PDF đúng mẫu (vẽ lên canvas rồi ghép vào PDF, nên tiếng Việt luôn đúng dấu) ----
+  const PW = 1754, PH = 1240, ROW_H = 64, FONT = "'Times New Roman','Noto Serif',serif";
+  const FR = [0.03, 0.11, 0.20, 0.065, 0.055, 0.14, 0.14, 0.09, 0.10, 0.09];
+  const FRS = FR.reduce((a,b) => a + b, 0);
+  function wrap(g, text, w) {
+    const out = [];
+    for (const para of String(text || "").split(/\r?\n/)) {
+      let line = "";
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        let cand = line ? line + " " + word : word;
+        if (g.measureText(cand).width <= w) { line = cand; continue; }
+        if (line) out.push(line);
+        line = word;
+        while (g.measureText(line).width > w && line.length > 1) {   // từ dài hơn ô: cắt theo ký tự
+          let k = line.length - 1; while (k > 1 && g.measureText(line.slice(0, k)).width > w) k--;
+          out.push(line.slice(0, k)); line = line.slice(k);
+        }
+      }
+      out.push(line);
+    }
+    return out;
+  }
+  function cellText(g, text, x, y, w, h, o = {}) {
+    let size = o.size || 22, lh, lines;
+    for (;;) {   // chữ dài quá ô thì thu nhỏ dần (tối thiểu 13px) để không bị mất phần cuối
+      g.font = `${o.bold ? "bold " : ""}${size}px ${FONT}`;
+      lh = Math.round(size * 1.15); lines = wrap(g, text, w - 12);
+      if (lines.length * lh <= h - 6 || size <= 13) break;
+      size--;
+    }
+    lines = lines.slice(0, Math.max(1, Math.floor((h - 6) / lh)));
+    const total = lines.length * lh; let ty = y + (h - total) / 2 + size * 0.85;
+    g.textAlign = o.align || "left"; const tx = o.align === "center" ? x + w / 2 : x + 8;
+    for (const l of lines) { g.fillText(l, tx, ty); ty += lh; }
+  }
+  function drawPage(p, pages) {
+    const cv = document.createElement("canvas"); cv.width = PW; cv.height = PH;
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, PW, PH);
+    g.strokeStyle = "#000"; g.lineWidth = 2; g.textBaseline = "alphabetic";
+    const L = 30, W = PW - 60, R = L + W; let y = 30;
+    g.strokeRect(L, y, W, 96);
+    g.textAlign = "left"; g.font = "bold 40px Arial,sans-serif";
+    g.fillStyle = "#c8102e"; g.fillText("PTSC", L + 24, y + 44); g.fillStyle = "#1b4f9c"; g.fillText("M&C", L + 24, y + 86);
+    g.fillStyle = "#000"; g.textAlign = "center";
+    g.font = `bold 36px ${FONT}`; g.fillText("PTSC MECHANICAL AND CONSTRUCTION", PW / 2, y + 44);
+    g.font = `bold 30px ${FONT}`; g.fillText("FIT UP INSPECTION REQUEST FOR PIPING", PW / 2, y + 84);
+    y += 96;
+    const mh = 40, mx = L + 200, mx2 = L + W * 0.58, mx3 = mx2 + 230;
+    g.strokeRect(L, y, W, mh * 2); g.beginPath(); g.moveTo(L, y + mh); g.lineTo(R, y + mh); g.stroke();
+    const meta = [["PROJECT:", S.project, "FU REQUEST NO.:", S.fuNo], ["Report for task:", S.task, "DATE:", S.date]];
+    meta.forEach((m, i) => { const yy = y + i * mh;
+      cellText(g, m[0], L, yy, 200, mh, { bold: true, size: 21 }); cellText(g, m[1], mx, yy, mx2 - mx, mh, { size: 22 });
+      cellText(g, m[2], mx2, yy, 230, mh, { bold: true, size: 21 }); cellText(g, m[3], mx3, yy, R - mx3, mh, { size: 22 }); });
+    y += mh * 2 + 8;
+    const xs = [L]; FR.forEach(f => xs.push(xs[xs.length - 1] + W * f / FRS));
+    const heads = ["No.", "DRAWING NO.", "SPOOL", "JOINT NO.", "SIZE", "PIECE 1", "PIECE 2", "CURING TIME", "INSPECT NAME", "REMARK"];
+    const HH = 52; g.strokeRect(L, y, W, HH);
+    heads.forEach((h, i) => { if (i) { g.beginPath(); g.moveTo(xs[i], y); g.lineTo(xs[i], y + HH + ROW_H * PER); g.stroke(); }
+      cellText(g, h, xs[i], y, xs[i + 1] - xs[i], HH, { bold: true, size: 20, align: "center" }); });
+    y += HH;
+    for (let r = 0; r < PER; r++) {
+      const idx = p * PER + r, row = S.rows[idx] || {};
+      g.beginPath(); g.moveTo(L, y + ROW_H); g.lineTo(R, y + ROW_H); g.stroke();
+      cellText(g, idx + 1, xs[0], y, xs[1] - xs[0], ROW_H, { size: 20, align: "center" });
+      COLS.forEach(([k], i) => cellText(g, row[k], xs[i + 1], y, xs[i + 2] - xs[i + 1], ROW_H, { size: 21, align: i === 2 || i === 3 ? "center" : "left" }));
+      y += ROW_H;
+    }
+    g.strokeRect(L, y - ROW_H * PER, W, ROW_H * PER);
+    const nh = 44; g.strokeRect(L, y, W, nh); cellText(g, "Note: " + (S.note || ""), L, y, W, nh, { size: 21 }); y += nh;
+    const rh = 30, lab = 190, req = [["REQUEST BY:", ""], ["NAME:", S.reqName], ["SIGNATURE:", S.reqSign], ["DATE:", S.reqDate]];
+    g.strokeRect(L, y, W, rh * 4);
+    req.forEach((q, i) => { if (i) { g.beginPath(); g.moveTo(L, y + i * rh); g.lineTo(R, y + i * rh); g.stroke(); }
+      cellText(g, q[0], L, y + i * rh, lab, rh, { bold: true, size: 19 }); cellText(g, q[1], L + lab, y + i * rh, W - lab, rh, { size: 20 }); });
+    g.fillStyle = "#555"; g.textAlign = "right"; g.font = "18px Arial,sans-serif"; g.fillText(`Page ${p + 1} / ${pages}`, R, PH - 12);
+    return cv;
+  }
+  function loadJsPdf() {
+    if (window.jspdf) return Promise.resolve();
+    return new Promise((ok, no) => { const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+      s.onload = ok; s.onerror = () => no(new Error("Không tải được thư viện PDF (cần có mạng)")); document.head.appendChild(s); });
+  }
+  async function makePdf() {
+    await loadJsPdf();
+    const used = S.rows.reduce((m, r, i) => COLS.some(c => (r[c[0]] || "").trim()) ? Math.max(m, i + 1) : m, 0);
+    const pages = Math.max(1, Math.ceil(used / PER));
+    const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    for (let p = 0; p < pages; p++) {
+      if (p) doc.addPage();
+      doc.addImage(drawPage(p, pages).toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, 297, 210);
+    }
+    return doc;
+  }
+  $("btnPdf").onclick = async () => {
+    try { const doc = await makePdf(); doc.save(`FitUp_${stamp()}.pdf`); }
+    catch (e) { alert(e.message || e); }
+  };
+
+  // ---- Gửi báo cáo lên Google Drive ----
   const P_KEY = "fitup-form-person";
   const msg = (t, c) => { const m = $("sendMsg"); m.textContent = t; m.className = c || ""; };
   try { const v = JSON.parse(localStorage.getItem(P_KEY) || "{}"); $("reporter").value = v.reporter || ""; $("code").value = v.code || ""; } catch(_) {}
@@ -221,11 +320,14 @@
     const rows = S.rows.map((r,i) => ({ no:i+1, ...r })).filter(r => COLS.some(c => (r[c[0]] || "").trim()));
     if (!rows.length) return msg("Chưa có dòng nào được nhập.", "err");
     try { localStorage.setItem(P_KEY, JSON.stringify({ reporter, code })); } catch(_) {}
-    const btn = $("btnSend"); btn.disabled = true; msg("Đang gửi…");
+    const btn = $("btnSend"); btn.disabled = true; msg("Đang tạo PDF và gửi…");
     try {
+      let pdf = "";
+      try { pdf = (await makePdf()).output("datauristring").split(",")[1]; }
+      catch (e) { msg("Không tạo được PDF: " + (e.message || e), "err"); btn.disabled = false; return; }
       const res = await fetch(ENDPOINT, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
         body: JSON.stringify({ code, submitId:S.submitId, reporter, project:S.project, fuNo:S.fuNo, task:S.task, date:S.date,
-          note:S.note, reqName:S.reqName, reqSign:S.reqSign, reqDate:S.reqDate, rows }) });
+          note:S.note, reqName:S.reqName, reqSign:S.reqSign, reqDate:S.reqDate, rows, pdf }) });
       const j = await res.json();
       if (j.ok) { msg(`Đã gửi ${j.count} dòng lúc ${new Date().toLocaleTimeString()}. Gửi lại sẽ cập nhật, không bị trùng.`, "ok"); }
       else { msg("Không gửi được: " + (j.error || "lỗi không rõ"), "err"); }
