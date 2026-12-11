@@ -63,7 +63,6 @@
   .foot .req > div.v { padding:0; font-weight:normal; }
   .foot .req > div:nth-last-child(-n+2) { border-bottom:0; }
   .pageno { text-align:right; font:11px system-ui,sans-serif; color:#777; margin-top:4px; }
-  .w-draw{width:15%} .w-spool{width:18%} .w-joint{width:6%} .w-size{width:5%} .w-piece{width:13%} .w-cure{width:8%} .w-insp{width:10%} .w-rem{width:9%}
 
   @media print {
     @page { size: A4 landscape; margin: 6mm; }
@@ -119,11 +118,18 @@
   const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwORMcHRfFyOldG8KfnA3tVPPVnhPoSK_axhjoczNLeECV9EmQHB-3L56OLThW2spTHxg/exec";
   const ENDPOINT = WEB_APP_URL || (location.protocol.startsWith("http") && !/github\.io$/.test(location.hostname) ? "api/submit" : "");
   const KEY = "fitup-form-v1", PER = 12;
-  const COLS = [
-    ["drawing","w-draw","DRAWING NO.","ta"], ["spool","w-spool","SPOOL","ta"], ["joint","w-joint","JOINT NO.","in"],
-    ["size","w-size","SIZE","in"], ["piece1","w-piece","PIECE 1","ta"], ["piece2","w-piece","PIECE 2","ta"],
-    ["curing","w-cure","CURING TIME","in"], ["inspect","w-insp","INSPECT NAME","in"], ["remark","w-rem","REMARK","ta"]
-  ];
+  // Mỗi nội dung (Report for task) dùng một biểu mẫu: [khóa, tiêu đề, loại ô, tỉ lệ cột]; tỉ lệ đầu tiên là cột No.
+  const FORMS = {
+    fu: { no:0.03, cols:[["drawing","DRAWING NO.","ta",0.18], ["spool","SPOOL","ta",0.22], ["joint","JOINT NO.","in",0.09], ["type","TYPE","in",0.07], ["remark","REMARK","ta",0.41]] },
+    fl: { no:0.03, cols:[["drawing","DRAWING NO.","ta",0.18], ["spool","SPOOL","ta",0.22], ["joint","FLANGE JOINT NO","in",0.15], ["remark","REMARK","ta",0.42]] },
+    tg: { no:0.03, cols:[["drawing","DRAWING NO.","ta",0.18], ["spool","SPOOL","ta",0.22], ["joint","TAG NO","in",0.15], ["remark","REMARK","ta",0.42]] }
+  };
+  const TASK_FORM = { "Fit-up":"fu", "Curing":"fu", "Lắp Valve":"fu", "Mối chống cháy":"fl", "Cover Flange":"fl", "Lắp Flange Joints":"fl",
+    "Chế tạo shoe clamp":"tg", "Lắp shoe clamp":"tg" };
+  const FORM = () => FORMS[TASK_FORM[S.task] || "fu"];
+  const COLS = () => FORM().cols;
+  const KEYS = ["drawing","spool","joint","type","remark"];   // mọi cột có thể có; đổi nội dung không làm mất dữ liệu đã nhập
+  const hasData = r => KEYS.some(k => (r[k] || "").trim());
   const today = () => new Date().toISOString().slice(0,10).split("-").reverse().join("/");
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   const blank = () => ({ submitId:newId(), project:"BLOCK B", fuNo:"", task:"", date:today(), note:"", reqName:"", reqSign:"", reqDate:today(),
@@ -153,9 +159,9 @@
     for (let p = 0; p < pages; p++) {
       let rows = "";
       for (let i = p*PER; i < (p+1)*PER; i++) {
-        rows += `<tr class="row"><td class="no">${i+1}</td>` + COLS.map(([k,,,t]) =>
+        rows += `<tr class="row"><td class="no">${i+1}</td>` + COLS().map(([k,,t]) =>
           `<td>${t==="ta" ? `<textarea data-r="${i}" data-c="${k}">${esc(S.rows[i][k])}</textarea>`
-                           : `<input data-r="${i}" data-c="${k}" value="${esc(S.rows[i][k])}">`}</td>`).join("") + `</tr>`;
+                           : `<input data-r="${i}" data-c="${k}" value="${esc(S.rows[i][k])}"${k==="type" ? ' list="typeList"' : ""}>`}</td>`).join("") + `</tr>`;
       }
       html += `<section class="sheet"><div class="sheet-inner">
         <div class="title"><div class="logo">PTSC<br><span>M&amp;C</span></div>
@@ -164,7 +170,7 @@
           <div><b>PROJECT:</b></div><div>${field("project")}</div><div><b>FU REQUEST NO.:</b></div><div>${field("fuNo")}</div>
           <div><b>Report for task:</b></div><div>${taskField()}</div><div><b>DATE:</b></div><div>${field("date")}</div>
         </div>
-        <table><thead><tr><th style="width:34px">No.</th>${COLS.map(([,w,h]) => `<th class="${w}">${h}</th>`).join("")}</tr></thead>
+        <table><thead><tr><th style="width:${FORM().no*100}%">No.</th>${COLS().map(([,h,,w]) => `<th style="width:${w*100}%">${h}</th>`).join("")}</tr></thead>
           <tbody>${rows}</tbody></table>
         <div class="foot">
           <div class="note"><b style="padding:5px 6px;font-size:12px;font-weight:normal">Note:</b><textarea data-k="note">${esc(S.note)}</textarea></div>
@@ -178,11 +184,12 @@
         <div class="pageno">Page ${p+1} / ${pages}</div>
       </div></section>`;
     }
-    document.getElementById("pages").innerHTML = html;
+    document.getElementById("pages").innerHTML = html + `<datalist id="typeList"><option>FJ<option>FFJ<option>SJ<option>S</datalist>`;
   }
 
   document.getElementById("pages").addEventListener("input", e => {
     const el = e.target, k = el.dataset.k;
+    if (k === "task") { S.task = el.value; hidePick(); save(); render(); return; }
     if (k) { S[k] = el.value; document.querySelectorAll(`[data-k="${k}"]`).forEach(o => { if (o !== el) o.value = el.value; }); }
     else if (el.dataset.r !== undefined) { (S.rows[+el.dataset.r] ||= {})[el.dataset.c] = el.value; }
     save();
@@ -221,12 +228,12 @@
   };
   $("btnCsv").onclick = () => {
     const q = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
-    const head = ["No.", ...COLS.map(c => c[2])];
+    const head = ["No.", ...COLS().map(c => c[1])];
     const lines = [
       ["PROJECT", S.project, "FU REQUEST NO.", S.fuNo].map(q).join(","),
       ["Report for task", S.task, "DATE", S.date].map(q).join(","), "",
       head.map(q).join(","),
-      ...S.rows.map((r,i) => [i+1, ...COLS.map(c => r[c[0]])]).filter(a => a.slice(1).some(Boolean)).map(a => a.map(q).join(",")), "",
+      ...S.rows.map((r,i) => [i+1, ...COLS().map(c => r[c[0]])]).filter(a => a.slice(1).some(Boolean)).map(a => a.map(q).join(",")), "",
       ["Note", S.note].map(q).join(","),
       ["REQUEST BY - NAME", S.reqName, "SIGNATURE", S.reqSign, "DATE", S.reqDate].map(q).join(",")
     ];
@@ -235,8 +242,6 @@
 
   // ---- Tạo PDF đúng mẫu (vẽ lên canvas rồi ghép vào PDF, nên tiếng Việt luôn đúng dấu) ----
   const PW = 1754, PH = 1240, ROW_H = 64, FONT = "'Times New Roman','Noto Serif',serif";
-  const FR = [0.03, 0.15, 0.18, 0.06, 0.05, 0.13, 0.13, 0.08, 0.10, 0.09];
-  const FRS = FR.reduce((a,b) => a + b, 0);
   function wrap(g, text, w) {
     const out = [];
     for (const para of String(text || "").split(/\r?\n/)) {
@@ -287,8 +292,9 @@
       cellText(g, m[0], L, yy, 200, mh, { bold: true, size: 21 }); cellText(g, m[1], mx, yy, mx2 - mx, mh, { size: 22 });
       cellText(g, m[2], mx2, yy, 230, mh, { bold: true, size: 21 }); cellText(g, m[3], mx3, yy, R - mx3, mh, { size: 22 }); });
     y += mh * 2 + 8;
+    const fm = FORM(), cols = fm.cols, FR = [fm.no, ...cols.map(c => c[3])], FRS = FR.reduce((a,b) => a + b, 0);
     const xs = [L]; FR.forEach(f => xs.push(xs[xs.length - 1] + W * f / FRS));
-    const heads = ["No.", "DRAWING NO.", "SPOOL", "JOINT NO.", "SIZE", "PIECE 1", "PIECE 2", "CURING TIME", "INSPECT NAME", "REMARK"];
+    const heads = ["No.", ...cols.map(c => c[1])];
     const HH = 52; g.strokeRect(L, y, W, HH);
     heads.forEach((h, i) => { if (i) { g.beginPath(); g.moveTo(xs[i], y); g.lineTo(xs[i], y + HH + ROW_H * PER); g.stroke(); }
       cellText(g, h, xs[i], y, xs[i + 1] - xs[i], HH, { bold: true, size: 20, align: "center" }); });
@@ -297,7 +303,7 @@
       const idx = p * PER + r, row = S.rows[idx] || {};
       g.beginPath(); g.moveTo(L, y + ROW_H); g.lineTo(R, y + ROW_H); g.stroke();
       cellText(g, idx + 1, xs[0], y, xs[1] - xs[0], ROW_H, { size: 20, align: "center" });
-      COLS.forEach(([k], i) => cellText(g, row[k], xs[i + 1], y, xs[i + 2] - xs[i + 1], ROW_H, { size: 21, align: i === 2 || i === 3 ? "center" : "left" }));
+      cols.forEach(([k], i) => cellText(g, row[k], xs[i + 1], y, xs[i + 2] - xs[i + 1], ROW_H, { size: 21, align: k === "joint" || k === "type" ? "center" : "left" }));
       y += ROW_H;
     }
     g.strokeRect(L, y - ROW_H * PER, W, ROW_H * PER);
@@ -317,7 +323,7 @@
   }
   async function makePdf() {
     await loadJsPdf();
-    const used = S.rows.reduce((m, r, i) => COLS.some(c => (r[c[0]] || "").trim()) ? Math.max(m, i + 1) : m, 0);
+    const used = S.rows.reduce((m, r, i) => hasData(r) ? Math.max(m, i + 1) : m, 0);
     const pages = Math.max(1, Math.ceil(used / PER));
     const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     for (let p = 0; p < pages; p++) {
@@ -341,7 +347,7 @@
     const reporter = $("reporter").value.trim(), code = $("code").value.trim();
     if (!reporter) return msg("Nhập Tổ / Người nhập.", "err");
     if (!code) return msg("Nhập Mã truy cập (hỏi người phụ trách).", "err");
-    const rows = S.rows.map((r,i) => ({ no:i+1, ...r })).filter(r => COLS.some(c => (r[c[0]] || "").trim()));
+    const rows = S.rows.map((r,i) => ({ no:i+1, ...r })).filter(hasData);
     if (!rows.length) return msg("Chưa có dòng nào được nhập.", "err");
     try { localStorage.setItem(P_KEY, JSON.stringify({ reporter, code })); } catch(_) {}
     const btn = $("btnSend"); btn.disabled = true; msg("Đang tạo PDF và gửi…");
@@ -411,7 +417,7 @@
   const pick = document.createElement("div"); pick.id = "pick"; pick.hidden = true; document.body.appendChild(pick);
   let pickEl = null, chosen = new Set(), typed = false;   // typed: chỉ lọc danh sách khi người dùng đang gõ, không lọc theo giá trị cũ trong ô
   const hidePick = () => { pick.hidden = true; pickEl = null; chosen = new Set(); };
-  const LOOK = new Set(["drawing", "spool", "joint"]);
+  const lookCols = () => TASK_FORM[S.task] === "fl" || TASK_FORM[S.task] === "tg" ? ["drawing", "spool"] : ["drawing", "spool", "joint"];   // biểu mẫu Flange/Tag: chỉ tra Drawing + Spool, còn lại nhập tay
   const findDrawing = n => DB && n ? DB.list.find(d => d.n === n) : null;
   const tag = s => s ? `<span class="tag ${s}">${s === "fit" ? "đã fit" : s}</span>` : "";
 
@@ -447,7 +453,7 @@
       else {
         const show = jo.list.slice(0, 120);
         html = show.map(i => { const j = jo.d.j[i];
-          return `<label class="it"><input type="checkbox" data-i="${i}"${chosen.has(i) ? " checked" : ""}> <b>${esc(j[0])}</b> ${esc(j[2])} ${tag(j[5])}<small>${esc(jo.d.sp[j[1]])}</small></label>`; }).join("")
+          return `<label class="it"><input type="checkbox" data-i="${i}"${chosen.has(i) ? " checked" : ""}> <b>${esc(j[0])}</b> ${esc(j[6])} ${esc(j[2])} ${tag(j[5])}<small>${esc(jo.d.sp[j[1]])}</small></label>`; }).join("")
           || `<div class="hint">Không có joint khớp.</div>`;
         if (jo.list.length > 120) html += `<div class="hint">Còn ${jo.list.length - 120} joint, chọn Spool hoặc gõ số joint để lọc.</div>`;
         html += `<div class="foot2"><button id="pickFill">Điền ${chosen.size || ""} joint vào form</button><button class="sec" id="pickAll">Chọn hết</button><button class="sec" id="pickNone">Bỏ chọn</button></div>`;
@@ -469,13 +475,13 @@
       if (n) { do { r++; } while (S.rows[r] && Object.values(S.rows[r]).some(v => v)); }   // các joint sau điền vào dòng trống kế tiếp
       while (S.rows.length <= r) S.rows.push({});
       const j = jo.d.j[i];
-      Object.assign(S.rows[r] ||= {}, { drawing: jo.d.n, spool: jo.d.sp[j[1]], joint: j[0], size: j[2], piece1: j[3], piece2: j[4] });
+      Object.assign(S.rows[r] ||= {}, { drawing: jo.d.n, spool: jo.d.sp[j[1]], joint: j[0], type: j[6] });
     });
     hidePick(); save(); render();
   }
   $("pages").addEventListener("focusin", e => {
     const el = e.target;
-    if (DB && el.dataset && el.dataset.r !== undefined && LOOK.has(el.dataset.c)) { pickEl = el; chosen = new Set(); typed = false; renderPick(); }
+    if (DB && el.dataset && el.dataset.r !== undefined && lookCols().includes(el.dataset.c)) { pickEl = el; chosen = new Set(); typed = false; renderPick(); }
     else if (!pick.contains(el)) hidePick();
   });
   $("pages").addEventListener("input", e => { if (e.target === pickEl) { typed = true; renderPick(); } });
