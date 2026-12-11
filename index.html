@@ -19,6 +19,21 @@
   .send input { font:inherit; font-size:14px; padding:7px 10px; border:1px solid #9aa6b2; border-radius:6px; min-width:0; flex:1 1 150px; max-width:220px; }
   #sendMsg { font-size:13px; flex:1 1 200px; } #sendMsg.ok { color:#1a7f37; } #sendMsg.err { color:#b3261e; }
   .toolbar button:disabled { opacity:.5; cursor:not-allowed; }
+  #dbInfo { flex-basis:100%; font-size:12px; color:#5b6672; } #dbInfo.err { color:#b3261e; } #dbInfo.ok { color:#1a7f37; }
+  .meta select { width:100%; border:0; outline:0; background:transparent; font:inherit; font-size:13px; padding:4px 2px; color:var(--ink); cursor:pointer; }
+  .meta select:focus { background:#fff7cc; }
+  #pick { position:fixed; z-index:30; width:min(430px,94vw); max-height:320px; overflow:auto; background:#fff; color:#111;
+    border:1px solid #6b7785; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.25); font:13px system-ui,Segoe UI,sans-serif; }
+  #pick[hidden] { display:none; }
+  #pick .hint { padding:9px 12px; color:#5b6672; }
+  #pick .it { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid #eef1f4; cursor:pointer; }
+  #pick .it:hover { background:#eaf2fb; }
+  #pick .it small { color:#6b7785; margin-left:auto; text-align:right; }
+  #pick .tag { font-size:11px; padding:1px 6px; border-radius:9px; background:#e3e8ee; }
+  #pick .tag.ACC { background:#d6f0dc; color:#17692f; } #pick .tag.fit { background:#fdeec2; color:#7a5200; } #pick .tag.REJ { background:#f8d7d4; color:#9c1c14; }
+  #pick .foot2 { position:sticky; bottom:0; background:#fff; padding:8px 12px; border-top:1px solid #c7cfd8; display:flex; gap:8px; align-items:center; }
+  #pick .foot2 button { font:inherit; padding:6px 12px; border:1px solid #1f5fa8; background:#1f5fa8; color:#fff; border-radius:6px; cursor:pointer; }
+  #pick .foot2 button.sec { background:#fff; color:#1f5fa8; }
   .pages { padding:16px; display:flex; flex-direction:column; align-items:center; gap:16px; }
   .sheet { width:297mm; max-width:100%; background:#fff; border:1px solid var(--line); padding:6mm; overflow-x:auto; }
   .sheet-inner { min-width:980px; }
@@ -48,12 +63,13 @@
   .foot .req > div.v { padding:0; font-weight:normal; }
   .foot .req > div:nth-last-child(-n+2) { border-bottom:0; }
   .pageno { text-align:right; font:11px system-ui,sans-serif; color:#777; margin-top:4px; }
-  .w-draw{width:11%} .w-spool{width:20%} .w-joint{width:6.5%} .w-size{width:5.5%} .w-piece{width:14%} .w-cure{width:9%} .w-insp{width:10%} .w-rem{width:9%}
+  .w-draw{width:15%} .w-spool{width:18%} .w-joint{width:6%} .w-size{width:5%} .w-piece{width:13%} .w-cure{width:8%} .w-insp{width:10%} .w-rem{width:9%}
 
   @media print {
     @page { size: A4 landscape; margin: 6mm; }
     body { background:#fff; }
-    .toolbar, .send { display:none; }
+    .toolbar, .send, #pick { display:none; }
+    .meta select { appearance:none; -webkit-appearance:none; padding:1px 4px; }
     .pages { padding:0; gap:0; display:block; }
     .sheet { width:auto; border:0; padding:0; page-break-after:always; break-after:page; overflow:visible; }
     .sheet:last-child { page-break-after:auto; break-after:auto; }
@@ -89,7 +105,9 @@
     <input id="reporter" placeholder="Tổ / Người nhập *" maxlength="60" autocomplete="name">
     <input id="code" placeholder="Mã truy cập *" maxlength="40" type="password" autocomplete="off">
     <button class="primary" id="btnSend">Gửi báo cáo</button>
+    <button id="btnDb" title="Tải lại dữ liệu tra cứu Drawing/Spool/Joint">↻ Dữ liệu</button>
     <span id="sendMsg"></span>
+    <span id="dbInfo"></span>
   </div>
 </div>
 <div class="pages" id="pages"></div>
@@ -121,6 +139,12 @@
   const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 
   function field(k){ return `<input data-k="${k}" value="${esc(S[k])}">`; }
+  const TASKS = ["Fit-up", "Curing", "Mối chống cháy", "Cover Flange", "Lắp Valve", "Lắp Flange Joints", "Chế tạo shoe clamp", "Lắp shoe clamp"];
+  function taskField() {
+    const list = !S.task || TASKS.includes(S.task) ? TASKS : [S.task, ...TASKS];   // file cũ có giá trị lạ vẫn giữ được
+    return `<select data-k="task"><option value="">-- Chọn nội dung --</option>` +
+      list.map(t => `<option${t === S.task ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`;
+  }
 
   function render() {
     while (S.rows.length % PER) S.rows.push({});
@@ -138,7 +162,7 @@
           <h1>PTSC MECHANICAL AND CONSTRUCTION<small>FIT UP INSPECTION REQUEST FOR PIPING</small></h1></div>
         <div class="meta">
           <div><b>PROJECT:</b></div><div>${field("project")}</div><div><b>FU REQUEST NO.:</b></div><div>${field("fuNo")}</div>
-          <div><b>Report for task:</b></div><div>${field("task")}</div><div><b>DATE:</b></div><div>${field("date")}</div>
+          <div><b>Report for task:</b></div><div>${taskField()}</div><div><b>DATE:</b></div><div>${field("date")}</div>
         </div>
         <table><thead><tr><th style="width:34px">No.</th>${COLS.map(([,w,h]) => `<th class="${w}">${h}</th>`).join("")}</tr></thead>
           <tbody>${rows}</tbody></table>
@@ -211,7 +235,7 @@
 
   // ---- Tạo PDF đúng mẫu (vẽ lên canvas rồi ghép vào PDF, nên tiếng Việt luôn đúng dấu) ----
   const PW = 1754, PH = 1240, ROW_H = 64, FONT = "'Times New Roman','Noto Serif',serif";
-  const FR = [0.03, 0.11, 0.20, 0.065, 0.055, 0.14, 0.14, 0.09, 0.10, 0.09];
+  const FR = [0.03, 0.15, 0.18, 0.06, 0.05, 0.13, 0.13, 0.08, 0.10, 0.09];
   const FRS = FR.reduce((a,b) => a + b, 0);
   function wrap(g, text, w) {
     const out = [];
@@ -341,7 +365,140 @@
     btn.disabled = false;
   };
 
+  // ---- Tra cứu Drawing / Spool / Joint / Size từ database PMS (qua script Google, cần mã truy cập) ----
+  let DB = null;
+  const dbMsg = (t, c) => { const e = $("dbInfo"); e.textContent = t; e.className = c || ""; };
+  const idbOpen = () => new Promise((ok, no) => { const r = indexedDB.open("fitup-lookup", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const idbGet = async k => { try { const db = await idbOpen(); return await new Promise(ok => { const q = db.transaction("kv").objectStore("kv").get(k);
+    q.onsuccess = () => ok(q.result); q.onerror = () => ok(undefined); }); } catch (_) { return undefined; } };
+  const idbSet = async (k, v) => { try { const db = await idbOpen(); await new Promise(ok => { const t = db.transaction("kv", "readwrite");
+    t.objectStore("kv").put(v, k); t.oncomplete = t.onerror = t.onabort = ok; }); } catch (_) {} };
+  async function ungzip(b64) {
+    if (typeof DecompressionStream === "undefined") throw new Error("Trình duyệt quá cũ, hãy cập nhật Chrome/Safari");
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+  }
+  async function api(body) {
+    const res = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+    return JSON.parse(await res.text());
+  }
+  function setDb(p, ver) {
+    DB = { ver, asof: p.asof, n: p.n, list: p.d.map(([n, sp, j]) => ({ n, sp, j, low: n.toLowerCase() })) };
+    dbMsg(`Database: ${DB.n.toLocaleString("vi-VN")} joint, ${DB.list.length.toLocaleString("vi-VN")} bản vẽ (PMS lúc ${DB.asof}). Bấm vào ô Drawing / Spool / Joint để chọn.`, "ok");
+  }
+  async function loadDb(force) {
+    const code = $("code").value.trim();
+    if (!ENDPOINT || !code) return;
+    const cached = await idbGet("db");
+    if (cached && !DB) setDb(cached.payload, cached.ver);   // dùng ngay bản đã lưu, kiểm tra bản mới sau
+    try {
+      if (!DB) dbMsg("Đang kiểm tra dữ liệu tra cứu…");
+      const v = await api({ code, action: "ver" });
+      if (!v.ok) { dbMsg(v.error === "Sai mã truy cập" ? "Mã truy cập sai nên chưa tải được dữ liệu tra cứu." : "Dữ liệu tra cứu: " + v.error, "err"); return; }
+      if (cached && cached.ver === v.ver && !force) return;
+      dbMsg("Đang tải dữ liệu tra cứu (khoảng 1 MB)…");
+      const r = await api({ code, action: "data" });
+      if (!r.ok) throw new Error(r.error || "lỗi không rõ");
+      const payload = await ungzip(r.gz);
+      setDb(payload, r.ver); await idbSet("db", { ver: r.ver, payload });
+    } catch (e) { dbMsg(DB ? "Không cập nhật được dữ liệu mới (" + (e.message || e) + "), đang dùng bản đã lưu." : "Không tải được dữ liệu tra cứu: " + (e.message || e), "err"); }
+  }
+  $("btnDb").onclick = () => loadDb(true);
+  $("code").addEventListener("change", () => loadDb());
+
+  const pick = document.createElement("div"); pick.id = "pick"; pick.hidden = true; document.body.appendChild(pick);
+  let pickEl = null, chosen = new Set(), typed = false;   // typed: chỉ lọc danh sách khi người dùng đang gõ, không lọc theo giá trị cũ trong ô
+  const hidePick = () => { pick.hidden = true; pickEl = null; chosen = new Set(); };
+  const LOOK = new Set(["drawing", "spool", "joint"]);
+  const findDrawing = n => DB && n ? DB.list.find(d => d.n === n) : null;
+  const tag = s => s ? `<span class="tag ${s}">${s === "fit" ? "đã fit" : s}</span>` : "";
+
+  function jointsOf(r) {
+    const row = S.rows[r] || {}, d = findDrawing((row.drawing || "").trim());
+    if (!d) return null;
+    const si = d.sp.indexOf((row.spool || "").trim());
+    const q = typed ? (pickEl.value || "").trim().toLowerCase() : "";
+    const list = [];
+    d.j.forEach((j, i) => { if ((si < 0 || j[1] === si) && (!q || j[0].toLowerCase().includes(q) || d.sp[j[1]].toLowerCase().includes(q))) list.push(i); });
+    return { d, list, si };
+  }
+  function renderPick() {
+    if (!DB || !pickEl) { hidePick(); return; }
+    const r = +pickEl.dataset.r, c = pickEl.dataset.c, q = typed ? (pickEl.value || "").trim().toLowerCase() : "", row = S.rows[r] || {};
+    let html = "";
+    if (c === "drawing") {
+      if (!q) html = `<div class="hint">Gõ một phần số bản vẽ (ví dụ 02965) để tìm trong database.</div>`;
+      else {
+        const m = DB.list.filter(d => d.low.includes(q)), show = m.slice(0, 40);
+        html = show.map(d => `<div class="it" data-a="d" data-v="${esc(d.n)}">${esc(d.n)}<small>${d.sp.length} spool · ${d.j.length} joint</small></div>`).join("")
+          || `<div class="hint">Không có trong database. Có thể nhập tay.</div>`;
+        if (m.length > 40) html += `<div class="hint">Còn ${m.length - 40} kết quả, gõ thêm để lọc.</div>`;
+      }
+    } else if (c === "spool") {
+      const d = findDrawing((row.drawing || "").trim());
+      if (!d) html = `<div class="hint">Chọn Drawing No trước (hoặc nhập tay Spool).</div>`;
+      else html = d.sp.filter(s => !q || s.toLowerCase().includes(q)).map(s => `<div class="it" data-a="s" data-v="${esc(s)}">${esc(s)}</div>`).join("")
+        || `<div class="hint">Không có spool khớp.</div>`;
+    } else {
+      const jo = jointsOf(r);
+      if (!jo) html = `<div class="hint">Chọn Drawing No trước (hoặc nhập tay Joint).</div>`;
+      else {
+        const show = jo.list.slice(0, 120);
+        html = show.map(i => { const j = jo.d.j[i];
+          return `<label class="it"><input type="checkbox" data-i="${i}"${chosen.has(i) ? " checked" : ""}> <b>${esc(j[0])}</b> ${esc(j[2])} ${tag(j[5])}<small>${esc(jo.d.sp[j[1]])}</small></label>`; }).join("")
+          || `<div class="hint">Không có joint khớp.</div>`;
+        if (jo.list.length > 120) html += `<div class="hint">Còn ${jo.list.length - 120} joint, chọn Spool hoặc gõ số joint để lọc.</div>`;
+        html += `<div class="foot2"><button id="pickFill">Điền ${chosen.size || ""} joint vào form</button><button class="sec" id="pickAll">Chọn hết</button><button class="sec" id="pickNone">Bỏ chọn</button></div>`;
+      }
+    }
+    pick.innerHTML = html; pick.hidden = false;
+    const b = pickEl.getBoundingClientRect(), vh = window.innerHeight, below = vh - b.bottom - 10;
+    pick.style.maxHeight = Math.max(160, Math.min(320, below > 200 ? below : b.top - 10)) + "px";
+    pick.style.left = Math.max(6, Math.min(b.left, window.innerWidth - pick.offsetWidth - 6)) + "px";
+    pick.style.top = (below > 200 ? b.bottom + 2 : Math.max(6, b.top - pick.offsetHeight - 2)) + "px";
+  }
+  function setCell(r, k, v) { (S.rows[r] ||= {})[k] = v; const el = document.querySelector(`[data-r="${r}"][data-c="${k}"]`); if (el) el.value = v; }
+  function focusCell(r, k) { const el = document.querySelector(`[data-r="${r}"][data-c="${k}"]`); if (el) el.focus(); }
+  function fillJoints() {
+    const r0 = +pickEl.dataset.r, jo = jointsOf(r0); if (!jo || !chosen.size) return;
+    const idx = [...chosen].sort((a, b) => a - b);
+    let r = r0;
+    idx.forEach((i, n) => {
+      if (n) { do { r++; } while (S.rows[r] && Object.values(S.rows[r]).some(v => v)); }   // các joint sau điền vào dòng trống kế tiếp
+      while (S.rows.length <= r) S.rows.push({});
+      const j = jo.d.j[i];
+      Object.assign(S.rows[r] ||= {}, { drawing: jo.d.n, spool: jo.d.sp[j[1]], joint: j[0], size: j[2], piece1: j[3], piece2: j[4] });
+    });
+    hidePick(); save(); render();
+  }
+  $("pages").addEventListener("focusin", e => {
+    const el = e.target;
+    if (DB && el.dataset && el.dataset.r !== undefined && LOOK.has(el.dataset.c)) { pickEl = el; chosen = new Set(); typed = false; renderPick(); }
+    else if (!pick.contains(el)) hidePick();
+  });
+  $("pages").addEventListener("input", e => { if (e.target === pickEl) { typed = true; renderPick(); } });
+  pick.addEventListener("mousedown", e => { if (e.target.tagName !== "INPUT") e.preventDefault(); });   // giữ focus ở ô đang gõ
+  pick.addEventListener("click", e => {
+    const t = e.target, it = t.closest("[data-a]");
+    if (t.id === "pickFill") return fillJoints();
+    if (t.id === "pickAll") { const jo = jointsOf(+pickEl.dataset.r); jo.list.slice(0, 120).forEach(i => chosen.add(i)); return renderPick(); }
+    if (t.id === "pickNone") { chosen = new Set(); return renderPick(); }
+    if (t.tagName === "INPUT" && t.dataset.i !== undefined) { const i = +t.dataset.i; t.checked ? chosen.add(i) : chosen.delete(i); const f = $("pickFill"); if (f) f.textContent = `Điền ${chosen.size || ""} joint vào form`; return; }
+    if (!it) return;
+    const r = +pickEl.dataset.r;
+    if (it.dataset.a === "d") {
+      setCell(r, "drawing", it.dataset.v); const d = findDrawing(it.dataset.v);
+      if (d && d.sp.length === 1) { setCell(r, "spool", d.sp[0]); save(); focusCell(r, "joint"); } else { save(); focusCell(r, "spool"); }
+    } else { setCell(r, "spool", it.dataset.v); save(); focusCell(r, "joint"); }
+  });
+  document.addEventListener("mousedown", e => { if (!pick.hidden && !pick.contains(e.target) && e.target !== pickEl) hidePick(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hidePick(); });
+  window.addEventListener("resize", () => { if (!pick.hidden) renderPick(); });
+
   render();
+  loadDb();
 })();
 </script>
 </body>
